@@ -323,8 +323,7 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
 
     try {
       const fileBase64 = await toBase64(file);
-      const dmsUrl = (process.env.DMS_API_KEY || "http://38.247.164.60:8088").replace(/\/+$/, "");
-
+      const dmsUrl = (process.env.DMS_API_KEY || "https://demo.finnovator.com.sa:8010").replace(/\/+$/, "");
       const docTitle =
         docItem.DOCUMENTNAME ||
         docItem.DOCUMENTTITLE ||
@@ -334,7 +333,7 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
       const options = {
         financierID: 3,
         cifID: Number(resolvedCifId) || null,
-        idNumber:  Number(resolvedCifId) || null,
+        idNumber: Number(resolvedCifId) || null,
         transactionID: String(resolvedCaseId || resolvedLoanId || resolvedAppId),
         moduleID: 1,
         documentType: docTitle,
@@ -343,22 +342,77 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
         fileName: file.name,
       };
 
-      const response = await axios.post(`${dmsUrl}/api/DocManage/PutFile`, options);
-
-      if (response.data) {
-        toast.success(
-          isAr
-            ? "تم رفع المستند بنجاح إلى نظام إدارة المستندات (DMS)"
-            : "Document uploaded successfully to DMS"
-        );
-        await fetchDocuments();
-      } else {
-        toast.error(isAr ? "فشل رفع الملف" : "Failed to upload file");
+      const response = await axios.post(
+        `${dmsUrl}/api/DocManage/PutFile`,
+        options,
+      );
+      const dmsDocIdValue =
+        response?.data?.message ?? response?.data?.data?.message;
+      const dmsDocId = Number(dmsDocIdValue);
+      if (!Number.isInteger(dmsDocId)) {
+        throw new Error("PutFile response is missing a valid DMS document ID");
       }
+
+      const now = new Date().toISOString();
+      const legalApiUrl =
+        (process.env.HOST_API_KEY || "https://demo.finnovator.com.sa:8015").replace(/\/+$/, "");
+      const updatePayload = {
+        tllcRecId: Number(docItem.tllcRecId ?? docItem.TLLCRECID ?? resolvedCaseId) || 0,
+        cifId: Number(docItem.cifId ?? docItem.CIFID ?? resolvedCifId) || 0,
+        loanId: Number(docItem.loanId ?? docItem.LOANID ?? resolvedLoanId) || null,
+        documentId: Number(docItem.documentId ?? docItem.DOCUMENTID) || null,
+        vbRequiredValidation:
+          Number(
+            docItem.vbRequiredValidation ??
+              docItem.VBREQUIREDVALIDATION ??
+              docItem.VB_REQUIREDVALIDATION,
+          ) || 0,
+        dmsDocId,
+        fileName: file.name,
+        documentFormat: docItem.documentFormat ?? docItem.DOCUMENTFORMAT ?? null,
+        uploadDate: now,
+        uploadBy: activeUserId,
+        stageName: docItem.stageName ?? docItem.STAGENAME ?? null,
+        othDesc1: docItem.othDesc1 ?? docItem.OTHDESC1 ?? null,
+        othDesc2: docItem.othDesc2 ?? docItem.OTHDESC2 ?? null,
+        othDesc3: docItem.othDesc3 ?? docItem.OTHDESC3 ?? null,
+        othDesc4: docItem.othDesc4 ?? docItem.OTHDESC4 ?? null,
+        maker: docItem.maker ?? docItem.MAKER ?? activeUserId,
+        makeDate: docItem.makeDate ?? docItem.MAKEDATE ?? now,
+        updateBy: activeUserId,
+        updateDate: now,
+        recStatus: docItem.recStatus ?? docItem.RECSTATUS ?? true,
+      };
+
+      const updateResponse = await axios.put(
+        `${legalApiUrl}/api/Legal/updateLegalRequiredDocument/${docId}`,
+        updatePayload,
+      );
+      const updateResult = updateResponse?.data?.data ?? updateResponse?.data;
+      if (
+        updateResult?.succeeded === false ||
+        updateResult?.responsestatus === false ||
+        Number(updateResult?.statuscode) >= 400
+      ) {
+        throw new Error(
+          updateResult?.responsedescription ||
+            updateResult?.message ||
+            "Failed to save the DMS document ID",
+        );
+      }
+
+      toast.success(
+        isAr
+          ? "تم رفع المستند بنجاح إلى نظام إدارة المستندات (DMS)"
+          : "Document uploaded successfully to DMS",
+      );
+      await fetchDocuments();
     } catch (error: any) {
-      console.error("DMS PutFile error:", error);
+      console.error("DMS PutFile or legal document update error:", error);
       toast.error(
-        error?.message || (isAr ? "حدث خطأ أثناء رفع الملف" : "Failed to upload file to DMS")
+        error?.response?.data?.message ||
+          error?.message ||
+          (isAr ? "حدث خطأ أثناء رفع الملف" : "Failed to upload file to DMS"),
       );
     } finally {
       setUploadingDocId(null);
@@ -372,23 +426,21 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
   ) => {
     setIsDownloading(true);
     try {
-      const dmsUrl = (process.env.DMS_API_KEY || "http://38.247.164.60:8088").replace(/\/+$/, "");
-      const docRecId = getDocumentRecordId(docDetails);
-      const docTitle =
-        docDetails.DOCUMENTNAME ||
-        docDetails.DOCUMENTTITLE ||
-        docDetails.DOCUMENTDESC ||
-        "LegalRequiredDocument";
+      const dmsUrl = (process.env.DMS_API_KEY || "https://demo.finnovator.com.sa:8010").replace(/\/+$/, "");
+      const dmsDocId = docDetails.DMSDOCID ?? docDetails.dmsDocId;
+      if (dmsDocId == null) {
+        toast.error(isAr ? "معرف المستند غير متوفر" : "DMS document ID is missing");
+        return;
+      }
 
       const response = await axios.get(`${dmsUrl}/api/DocManage/GetFile`, {
         params: {
           FinancierID: 3,
           CifID: Number(resolvedCifId) || undefined,
-          IdNumber: docDetails?.IDNUMBER,
+          IdNumber: docDetails.IDNUMBER ?? (Number(resolvedCifId) || undefined),
           TransactionID: String(resolvedCaseId || resolvedLoanId || resolvedAppId),
-          ModuleID: 1,
-          DocumentType: docTitle,
-          DocumentID: Number(docRecId) || Number(docDetails.documentId) || 1,
+          DocumentID: null,
+          DocID: Number(dmsDocId),
         },
       });
 
@@ -397,7 +449,7 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
         toast.error(
           isAr
             ? "الملف غير متوفر في نظام إدارة المستندات (DMS)"
-            : "File not available in DMS repository"
+            : "File not available in DMS repository",
         );
         return;
       }
@@ -405,7 +457,6 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
       const fileUrl = downloadFile(doc.fileData, doc.fileName);
       const anchor = document.createElement("a");
       anchor.href = fileUrl;
-
       if (action === "download") {
         anchor.setAttribute("download", doc.fileName);
         anchor.click();
@@ -416,7 +467,7 @@ export const LegalDocumentsTab: React.FC<LegalDocumentsTabProps> = ({
     } catch (error: any) {
       console.error("DMS GetFile error:", error);
       toast.error(
-        isAr ? "تعذر تنزيل المستند من DMS" : "Failed to retrieve file from DMS"
+        isAr ? "تعذر تنزيل المستند من DMS" : "Failed to retrieve file from DMS",
       );
     } finally {
       setIsDownloading(false);

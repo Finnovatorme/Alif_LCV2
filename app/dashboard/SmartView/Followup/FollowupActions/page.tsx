@@ -5,7 +5,8 @@ import { useSelector } from "react-redux";
 import axios from "@/utils/axios";
 import { dashboardParams, languageParams } from "@/lib/redux/slices/dashboardApplSlice";
 import { toast } from "sonner";
-import { User, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { User, AlertTriangle, CheckCircle2, MessageSquare, Clock, Loader2 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 
 import { Actions } from "./components/Actions";
 import { FinancialCustomerDetails } from "./components/FinancialCustomerDetails";
@@ -22,6 +23,8 @@ import {
   getMessageHistory,
   getCustomerContractsList,
   getCustomerContractDetails,
+  getLoanComments,
+  type LoanCommentItem,
 } from "./HandlingAPIs";
 
 export {
@@ -55,6 +58,10 @@ const mergeNonEmpty = (
 export default function FollowupActionsPage() {
   const reduxParams = useSelector(dashboardParams);
   const selectedLanguage = useSelector(languageParams);
+  const { user: authUser } = useAuth();
+  const [comments, setComments] = useState<LoanCommentItem[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsRefresh, setCommentsRefresh] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [customerDetails, setCustomerDetails] = useState<Record<string, any>>({});
@@ -254,6 +261,25 @@ export default function FollowupActionsPage() {
     cifId ??
     "—";
 
+  useEffect(() => {
+    const resolvedCif = Number(displayCifId);
+    if (!resolvedCif || Number.isNaN(resolvedCif)) return;
+    let cancelled = false;
+    setCommentsLoading(true);
+    getLoanComments({
+      userid: String(authUser?.id || authUser?.Userid || authUser?.username || "sysadmin"),
+      cifid: resolvedCif,
+      loanid: Number(primaryContract?.LOANID || followupDetails?.LOANID || 0),
+      language: selectedLanguage === "ar" ? 2 : 1,
+    }).then((items) => {
+      if (!cancelled) setComments(items.filter((item) => item.RECSTATUS !== false).slice(0, 5));
+    }).catch((error) => {
+      console.error("Failed to load detail comments:", error);
+      if (!cancelled) setComments([]);
+    }).finally(() => { if (!cancelled) setCommentsLoading(false); });
+    return () => { cancelled = true; };
+  }, [displayCifId, primaryContract?.LOANID, followupDetails?.LOANID, authUser, selectedLanguage, commentsRefresh]);
+
   const customerType =
     combinedData?.CUSTOMERTYPE ||
     combinedData?.CustomerType ||
@@ -279,6 +305,7 @@ export default function FollowupActionsPage() {
         followupDetails={followupDetails}
         loanContracts={loanContracts}
         skipInitialContractsFetch={true}
+        onCommentAdded={() => setCommentsRefresh((value) => value + 1)}
       />
 
       {/* Profile Header Banner with Top Gradient and Shadow */}
@@ -350,6 +377,42 @@ export default function FollowupActionsPage() {
           />
         </>
       )}
+
+      {/* Keep comments after the detail content so they don't push the customer information down. */}
+      <section className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm">
+        <div className="h-1 bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500" />
+        <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-500"><MessageSquare className="h-4 w-4" /></span>
+            <div><h3 className="text-sm font-bold text-gray-900 dark:text-white">Recent Comments</h3><p className="text-xs text-gray-500 dark:text-gray-400">Notes for this customer and loan</p></div>
+          </div>
+          <span className="rounded-full bg-gray-100 dark:bg-gray-800 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300">{comments.length}</span>
+        </div>
+        {commentsLoading ? (
+          <div className="flex items-center justify-center gap-2 px-5 py-8 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Loading comments…</div>
+        ) : comments.length ? (
+          <div className="divide-y divide-gray-100 dark:divide-gray-800">
+            {comments.map((comment, index) => (
+              <article key={comment.TLERECID ?? `${comment.MAKEDATE}-${index}`} className="px-5 py-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{comment.FROMUSERNAME || comment.FROMUSERID || "Team member"}</span>
+                  <span className="flex items-center gap-1 text-[11px] text-gray-500"><Clock className="h-3 w-3" />{comment.MAKEDATE ? formatCommentDate(comment.MAKEDATE) : ""}</span>
+                </div>
+                <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700 dark:text-gray-300">{comment.COMMENTS}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {comment.ISTOEVERYONE && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600">Visible to team</span>}
+                  {comment.ISESCALATION && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600">Escalation</span>}
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : <p className="px-5 py-8 text-center text-sm text-gray-500">No comments yet. Use the Comment button above to add the first note.</p>}
+      </section>
     </div>
   );
+}
+
+function formatCommentDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
