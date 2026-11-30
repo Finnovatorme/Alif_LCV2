@@ -46,6 +46,8 @@ interface GenericCardFormProps {
   apiEndpoint?: string;
   id?: string | number;
   idParamName?: string;
+  saveMethod?: "POST" | "PUT";
+  appendIdToSaveUrl?: boolean;
   formFields: FieldConfig[];
   onDataLoaded?: (data: any) => void;
   onSaveSuccess?: (data: any) => void;
@@ -90,6 +92,8 @@ export default function GenericCardForm({
   apiEndpoint,
   id,
   idParamName = "APPID",
+  saveMethod = "PUT",
+  appendIdToSaveUrl = true,
   formFields,
   onDataLoaded,
   onSaveSuccess,
@@ -219,7 +223,8 @@ export default function GenericCardForm({
         request = transformRequest(request, baseRecord);
       }
 
-      await axios.put(`${API_BASE}${apiEndpoint}/${id ?? ""}`, request);
+      const saveUrl = `${API_BASE}${apiEndpoint}${appendIdToSaveUrl ? `/${id ?? ""}` : ""}`;
+      await axios({ method: saveMethod, url: saveUrl, data: request });
 
       toast.success("Saved successfully");
       setSuccess("Saved successfully");

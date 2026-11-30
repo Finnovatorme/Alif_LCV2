@@ -64,10 +64,6 @@ const data = {
           title: "Escalated",
           url: "/dashboard/FollowUp/Escalated",
         },
-        {
-          title: "Comments",
-          url: "/dashboard/FollowUp/Comments",
-        },
       ],
     },
     {
