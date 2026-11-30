@@ -82,6 +82,8 @@ export default function Document({ tab, appId }: ApplicationProps) {
     return { id };
   }, []);
 
+  const currentUserId = user.id || "sysadmin";
+
   /* ---------------- Resolve APPID ---------------- */
   useEffect(() => {
     const rid = resolveAppId(appId, tab);
@@ -268,21 +270,26 @@ export default function Document({ tab, appId }: ApplicationProps) {
     docDetails: any,
     action: "download" | "view",
   ) => {
+    console.log('docDetailsdocDetails', docDetails)
     setIsLoading(true);
     try {
-      const dmsUrl = (process.env.DMS_API_KEY || "http://38.247.164.60:8088").replace(/\/+$/, "");
+      const dmsUrl = process.env.DMS_API_KEY || "https://demo.finnovator.com.sa:8010";
       const response = await axios.get(
         `${dmsUrl}/api/DocManage/GetFile`,
         {
           params: {
             FinancierID: userData?.FINANCIERID,
             CifID: userData?.CIFID,
-            IdNumber: docDetails?.IDNUMBER ?? userDetails?.IDNUMBER,
+            IdNumber:
+              docDetails?.IDNUMBER ?? userDetails?.IDNUMBER,
             TransactionID:
               docDetails?.APPID ?? userData?.APPID ?? resolvedAppId,
-            ModuleID: 1,
-            DocumentType: docDetails?.DOCUMENTTYPE,
-            DocumentID: docDetails?.TADRECID,
+            // GetFile's DocID is the DMS ID saved from the PutFile response.
+            DocumentID: null,
+            DocID:
+              docDetails?.DMSDOCID ??
+              docDetails?.dmsdocid ??
+              docDetails?.Dmsdocid,
           },
         },
       );
@@ -333,7 +340,7 @@ export default function Document({ tab, appId }: ApplicationProps) {
       const options = {
         financierID: userData?.FINANCIERID || null,
         cifID: userData?.CIFID || null,
-        idNumber:userData?.CIFID || null,
+        idNumber: userDetails?.IDNUMBER,
         transactionID: (userData?.APPID ?? resolvedAppId)?.toString() || null,
         moduleID: 1,
         documentType: allDocuments?.[index]?.DOCUMENTTYPE,
@@ -342,30 +349,65 @@ export default function Document({ tab, appId }: ApplicationProps) {
         fileName: file.name,
       };
 
-      const dmsUrl = (process.env.DMS_API_KEY || "http://38.247.164.60:8088").replace(/\/+$/, "");
+      const dmsUrl = process.env.DMS_API_KEY || "http://38.247.164.60:8088";
       const response = await axios.post(
         `${dmsUrl}/api/DocManage/PutFile`,
         options,
       );
+      const dmsDocId =
+        response?.data?.message ?? response?.data?.data?.message;
+      const tadRecId =
+        allDocuments?.[index]?.TADRECID ?? allDocuments?.[index]?.tadrecid;
 
-      const optionsData = {
-        tadRecid: allDocuments?.[index]?.TADRECID,
-        appid: userData?.APPID ?? Number(resolvedAppId),
-        fileName: file.name,
-        vb_documentFormat: 0,
-        uploadDate: new Date().toISOString(),
-        uploadBy: user.id,
-        stageName: user.id,
+      if (
+        dmsDocId == null ||
+        !Number.isInteger(Number(dmsDocId)) ||
+        tadRecId == null
+      ) {
+        throw new Error("PutFile response is missing the DMS document ID or TADRECID");
+      }
+
+      const existing = allDocuments[index];
+      const now = new Date().toISOString();
+      const loUrl = process.env.LO_API_KEY || "https://demo.finnovator.com.sa:8011";
+      const updatePayload = {
+        appid: existing?.APPID ?? existing?.appid ?? userData?.APPID ?? resolvedAppId,
+        appcifid: existing?.APPCIFID ?? existing?.appcifid ?? userData?.CIFID ?? null,
+        documentid:
+          existing?.DOCUMENTID ?? existing?.Documentid ?? existing?.documentid ?? 0,
+        vb_Requiredvalidation:
+          existing?.VB_REQUIREDVALIDATION ??
+          existing?.vb_Requiredvalidation ??
+          existing?.VB_Requiredvalidation ??
+          0,
+        dmsdocid: Number(dmsDocId),
+        filename: file.name,
+        vb_Documentformat:
+          existing?.VB_DOCUMENTFORMAT ??
+          existing?.vb_Documentformat ??
+          existing?.vb_documentFormat ??
+          0,
+        uploaddate: now,
+        uploadby: currentUserId || "",
+        stagename: existing?.STAGENAME ?? existing?.stagename ?? currentUserId ?? "",
+        othdesC1: existing?.OTHDESC1 ?? existing?.othdesC1 ?? existing?.Othdesc1 ?? null,
+        othdesC2: existing?.OTHDESC2 ?? existing?.othdesC2 ?? existing?.Othdesc2 ?? null,
+        othdesC3: existing?.OTHDESC3 ?? existing?.othdesC3 ?? existing?.Othdesc3 ?? null,
+        othdesC4: existing?.OTHDESC4 ?? existing?.othdesC4 ?? existing?.Othdesc4 ?? null,
+        maker: existing?.MAKER ?? existing?.maker ?? currentUserId ?? "sysadmin",
+        makedate: existing?.MAKEDATE ?? existing?.makedate ?? now,
+        updateby: currentUserId || "sysadmin",
+        updatedate: now,
+        recstatus:
+          existing?.RECSTATUS ?? existing?.recstatus ?? existing?.Recstatus ?? true,
       };
 
-      if (response.data) {
-        const loUrl = process.env.LO_API_KEY || "https://demo.finnovator.com.sa:8011";
-        await axios.post(
-          `${loUrl}/api/ApplDocuments/update-ApplDocuments-UploadStatus`,
-          optionsData,
-        );
-        await getAllDocuments();
-      }
+      await axios.put(
+        `${loUrl}/api/ApplDocuments/${tadRecId}`,
+        updatePayload,
+        { headers: { "Content-Type": "application/json" } },
+      );
+      await getAllDocuments();
     } catch (error: any) {
       console.error("Upload error:", error?.message ?? error);
     } finally {
@@ -407,7 +449,58 @@ export default function Document({ tab, appId }: ApplicationProps) {
         apiEndpoint="/api/ApplDocuments"
         id={resolvedAppId}
         idParamName="APPID"
+        saveMethod="POST"
+        appendIdToSaveUrl={false}
+        onSaveSuccess={() => {
+          void getAllDocuments();
+        }}
         formFields={formFields}
+        transformRequest={(req, baseRecord) => {
+          const docId = req.documentid ?? req.DOCUMENTID ?? documentId ?? baseRecord?.documentid ?? baseRecord?.DOCUMENTID;
+          const reqVal =
+            req.vb_Requiredvalidation ??
+            req.VB_REQUIREDVALIDATION ??
+            requriedValidation ??
+            baseRecord?.vb_Requiredvalidation ??
+            baseRecord?.VB_REQUIREDVALIDATION;
+
+          const payload = {
+            appid: resolvedAppId || 0,
+            appcifid:
+              tab?.APPCIFID != null && tab?.APPCIFID !== ""
+                ? Number(tab.APPCIFID)
+                : userData?.CIFID != null && userData?.CIFID !== ""
+                  ? Number(userData.CIFID)
+                  : baseRecord?.appcifid != null && baseRecord?.appcifid !== ""
+                    ? Number(baseRecord.appcifid)
+                    : null,
+            documentid: docId != null && docId !== "" ? Number(docId) : 0,
+            vb_Requiredvalidation: reqVal != null && reqVal !== "" ? Number(reqVal) : 0,
+            // This POST creates a fresh document row. Do not copy the previous
+            // upload's file metadata, even when the document ID is the same.
+            dmsdocid: null,
+            filename: null,
+            vb_Documentformat: 0,
+            // API model requires DateTime even when no file has been uploaded.
+            // The empty filename keeps this new row in the upload-needed state.
+            uploaddate: new Date().toISOString(),
+            uploadby: "",
+            stagename: userData?.STAGENAME ?? userDetails?.STAGENAME ?? "",
+            othdesC1: null,
+            othdesC2: null,
+            othdesC3: null,
+            othdesC4: null,
+            maker: currentUserId || "sysadmin",
+            makedate: new Date().toISOString().slice(0, 10) + "T00:00:00",
+            updateby: currentUserId || "sysadmin",
+            updatedate: new Date().toISOString(),
+            recstatus: true,
+          };
+
+          // ApplDocuments validates the body through its required `request` field.
+          // Keep the top-level properties too, matching the API's other POST callers.
+          return { ...payload, request: { ...payload } };
+        }}
       />
 
       {/* ✅ Documents list: View/Download + Upload if Missing */}

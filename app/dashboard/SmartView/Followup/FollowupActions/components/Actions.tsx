@@ -65,6 +65,7 @@ interface ActionsProps {
   onBack?: () => void;
   backLabel?: string;
   compact?: boolean;
+  onCommentAdded?: () => void;
 }
 
 interface TemplateItem {
@@ -91,6 +92,7 @@ export const Actions: React.FC<ActionsProps> = ({
   onBack,
   backLabel = "Back",
   compact = false,
+  onCommentAdded,
 }) => {
   const router = useRouter();
   const dispatch = useDispatch();
@@ -1287,6 +1289,7 @@ export const Actions: React.FC<ActionsProps> = ({
         appId={customerDetails?.APPID ?? followupDetails?.APPID}
         customerName={customerFullName}
         language={language}
+        onSuccess={() => onCommentAdded?.()}
       />
     </>
   );

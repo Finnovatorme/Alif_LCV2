@@ -177,7 +177,6 @@ export default function Page() {
       const [response, collectorsResponse] = await Promise.all([
         axios.get(`${hostUrl}/api/Dashboard`, {
           params: {
-            UserID: targetUserId,
             UserId: targetUserId,
             Recstatus: true,
             language: langCode,
@@ -186,7 +185,6 @@ export default function Page() {
         axios
           .get(`${hostUrl}/api/CollectorsDashboard`, {
             params: {
-              UserID: targetUserId,
               UserId: targetUserId,
               Recstatus: true,
               language: langCode,
