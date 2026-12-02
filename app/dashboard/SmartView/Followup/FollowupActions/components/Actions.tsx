@@ -46,11 +46,11 @@ import {
   getNotificationTemplate,
   insertFollowupNotification,
   getAllNotifications,
-  getMessageHistory,
+  getNotificationsHistory,
   getCustomerContractsList,
   NotificationNameItem,
   AllNotificationItem,
-  MessageHistoryItem,
+  NotificationHistoryItem,
   GetNotificationTemplatePayload,
   InsertFollowupNotificationPayload,
 } from "../HandlingAPIs";
@@ -80,6 +80,8 @@ interface FormattedHistoryItem {
   date: string;
   time: string;
   status: string;
+  message?: string;
+  recipient?: string;
 }
 
 export const Actions: React.FC<ActionsProps> = ({
@@ -570,7 +572,7 @@ export const Actions: React.FC<ActionsProps> = ({
           appcifid: 0,
           appid: 60364,
           idnumber: "string",
-          language: 1
+          language: 1,
           // notificationid: Number(notifId),
           // cifid: resolved.cifId,       // null if not available
           // appcifid: resolved.appCifId, // null if not available
@@ -639,7 +641,7 @@ export const Actions: React.FC<ActionsProps> = ({
       try {
         // 1. GET /api/Notification/getnotificationnames
         // 2. GET /api/MstScheduleNotification/get-All-Notification (for cache/fallback)
-        // 3. GET /api/TranMessageDetails/get-All-MessageDetails (for history)
+        // 3. GET /api/Notification/getnotificationshistory (for notification history)
         const [namesRes, allNotifsRes, historyRes] = await Promise.all([
           getNotificationNames({
             NOTIFICATIONTYPE: typeCode,
@@ -648,10 +650,15 @@ export const Actions: React.FC<ActionsProps> = ({
           getAllNotifications({
             Language: language,
           }),
-          getMessageHistory({
-            CifId: activeCifId,
-            Language: language,
-            UserId: activeUpdateBy,
+          getNotificationsHistory({
+            cifid: activeCifId,
+            transactionid:
+              activeAppId ??
+              customerDetails?.APPID ??
+              followupDetails?.APPID ??
+              smartView?.APPID ??
+              null,
+            language,
           }),
         ]);
 
@@ -680,24 +687,27 @@ export const Actions: React.FC<ActionsProps> = ({
 
         // Process dynamic history
         if (Array.isArray(historyRes) && historyRes.length > 0) {
-          const formattedHistory: FormattedHistoryItem[] = historyRes.map(
-            (item: MessageHistoryItem, idx: number) => {
+          const requestedTypeCode = getNotificationTypeCode(type);
+          const channelHistory = historyRes.filter((item: NotificationHistoryItem) =>
+            item.VB_NOTIFICATIONTYPE == null ||
+            Number(item.VB_NOTIFICATIONTYPE) === requestedTypeCode
+          );
+          const formattedHistory: FormattedHistoryItem[] = channelHistory.map(
+            (item: NotificationHistoryItem, idx: number) => {
               const { date, time } = formatDateTime(
-                item.CONTACTDATE || item.UPDATEDATE
+                 item.SCHEDULETIME ?? item.SCHEDULESTARTTIME ?? undefined
               );
+              const isDelivered = item.DELIVERYSTATUS === true || String(item.DELIVERYSTATUS).toLowerCase() === "true";
+              const isRead = item.READSTATUS === true || String(item.READSTATUS).toLowerCase() === "true";
               return {
-                id: item.TTMDRECID || idx + 1,
+                id: `${item.TRANSACTIONID || activeAppId || activeCifId}-${item.NOTIFICATIONID || idx}-${item.SCHEDULETIME || idx}`,
                 title:
-                  item.NOTIFICATIONTYPE ||
-                  item.NOTIFICATIONNAME ||
-                  (type === "sms"
-                    ? "SMS"
-                    : type === "whatsapp"
-                      ? "WhatsApp"
-                      : "Email"),
+                  item.MESSAGETITLE || (type === "sms" ? "SMS" : type === "whatsapp" ? "WhatsApp" : "Email"),
                 date,
                 time,
-                status: item.MESSAGESTATUS || "Sent",
+                status: isRead ? "Read" : isDelivered ? "Delivered" : "Pending",
+                message: item.MESSAGETEXT || "",
+                recipient: item.CONTACTADDRESS || "",
               };
             }
           );
@@ -716,7 +726,7 @@ export const Actions: React.FC<ActionsProps> = ({
         setLoadingHistory(false);
       }
     },
-    [language, activeCifId, activeUpdateBy, getNotificationTypeCode, fetchTemplateContent, interpolateTemplate]
+    [language, activeCifId, activeAppId, activeUpdateBy, customerDetails, followupDetails, smartView, getNotificationTypeCode, fetchTemplateContent, interpolateTemplate]
   );
 
   const handleOpenComm = (type: "sms" | "whatsapp" | "email") => {
@@ -1186,31 +1196,19 @@ export const Actions: React.FC<ActionsProps> = ({
                     historyList.map((item, idx) => (
                       <div
                         key={item.id || idx}
-                        className="bg-white dark:bg-gray-800 rounded-xl p-3.5 border border-gray-200/80 dark:border-gray-700/80 shadow-2xs flex items-center justify-between text-xs transition-all hover:border-gray-300"
+                        className="bg-white dark:bg-gray-800 rounded-xl p-3.5 border border-gray-200/80 dark:border-gray-700/80 shadow-2xs text-xs transition-all hover:border-gray-300"
                       >
-                        <div
-                          className="font-bold text-gray-800 dark:text-gray-200 text-xs w-28 truncate"
-                          title={item.title}
-                        >
-                          {item.title}
-                        </div>
-
-                        <div className="flex flex-col text-[11px] text-gray-600 dark:text-gray-400">
-                          <span className="font-medium text-gray-500 dark:text-gray-400 text-[10px]">
-                            Date & Time
-                          </span>
-                          <span>{item.date}</span>
-                          <span>{item.time}</span>
-                        </div>
-
-                        <div className="flex flex-col items-end gap-0.5">
-                          <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                            Status
-                          </span>
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="font-bold text-gray-800 dark:text-gray-200 truncate" title={item.title}>{item.title}</div>
+                            <div className="mt-1 text-[10px] text-gray-500 dark:text-gray-400">{item.date}{item.time ? ` · ${item.time}` : ""}</div>
+                          </div>
+                          <span className={`shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${item.status === "Delivered" || item.status === "Read" ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800" : "bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"}`}>
                             {item.status}
                           </span>
                         </div>
+                        {item.recipient && <div className="mt-2 text-[10px] text-gray-500 dark:text-gray-400">To: {item.recipient}</div>}
+                        {item.message && <p className="mt-2 line-clamp-3 whitespace-pre-wrap leading-5 text-gray-600 dark:text-gray-300">{item.message}</p>}
                       </div>
                     ))
                   )}
