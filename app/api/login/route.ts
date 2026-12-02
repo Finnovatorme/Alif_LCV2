@@ -77,7 +77,8 @@ export async function POST(req: Request) {
         secure: isHttps,
         path: "/",
         sameSite: "lax",
-        maxAge: rememberMe ? 60 * 60 * 24 * 7 : 60 * 60 * 24,
+        // Without Remember Me, keep the cookie only for the browser session.
+        ...(rememberMe ? { maxAge: 60 * 60 * 24 * 7 } : {}),
       });
     }
 

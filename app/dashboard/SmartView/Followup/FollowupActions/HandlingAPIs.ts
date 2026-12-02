@@ -1,3 +1,4 @@
+
 import axios from "@/utils/axios";
 
 export interface NotificationNameItem {
@@ -52,6 +53,21 @@ export interface MessageHistoryItem {
   MESSAGESTATUS?: string | null;
   UPDATEBY?: string;
   UPDATEDATE?: string;
+  [key: string]: any;
+}
+
+export interface NotificationHistoryItem {
+  TRANSACTIONID?: number | string | null;
+  CIFID?: number | string | null;
+  CONTACTADDRESS?: string | null;
+  NOTIFICATIONID?: number | string | null;
+  VB_NOTIFICATIONTYPE?: number | string | null;
+  MESSAGETITLE?: string | null;
+  MESSAGETEXT?: string | null;
+  SCHEDULETIME?: string | null;
+  SCHEDULESTARTTIME?: string | null;
+  DELIVERYSTATUS?: boolean | string | null;
+  READSTATUS?: boolean | string | null;
   [key: string]: any;
 }
 
@@ -219,6 +235,27 @@ export const getMessageHistory = async (params: {
     return [];
   } catch (error: any) {
     console.error("Error fetching message history:", error);
+    return [];
+  }
+};
+
+/** Fetch notification history for the selected customer/application. */
+export const getNotificationsHistory = async (params: {
+  cifid?: number | string | null;
+  transactionid?: number | string | null;
+  language?: number | string;
+}): Promise<NotificationHistoryItem[]> => {
+  try {
+    const hostUrl = process.env.HOST_API_KEY || "https://demo.finnovator.com.sa:8015";
+    const response = await axios.get(
+      `${hostUrl}/api/Notification/getnotificationshistory`,
+      { params }
+    );
+    if (Array.isArray(response.data?.data)) return response.data.data;
+    if (Array.isArray(response.data)) return response.data;
+    return [];
+  } catch (error: any) {
+    console.error("Error fetching notifications history:", error);
     return [];
   }
 };

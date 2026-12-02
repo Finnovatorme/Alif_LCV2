@@ -69,6 +69,10 @@ export const AuthProvider = ({
     
     setUser(null);
     localStorage.removeItem("authData");
+    localStorage.removeItem("AccessToken");
+    localStorage.removeItem("userToken");
+    sessionStorage.removeItem("AccessToken");
+    sessionStorage.removeItem("userToken");
     setIsTimeoutWarningOpen(false);
     
     // Use hard redirect to ensure all state and server-side cookies are fully cleared/synced
@@ -104,22 +108,26 @@ export const AuthProvider = ({
   }, [user, startInactivityTimer]);
 
   useEffect(() => {
-    // 1) Try to get details from localStorage (always the most complete source for non-token fields)
-    const storedAuth = localStorage.getItem("authData");
-    const parsed = storedAuth ? JSON.parse(storedAuth) : null;
-
+    // The HttpOnly cookie is the source of truth. Local storage may only
+    // supplement profile fields after the server confirms an active session.
+    let parsed: AuthUser | null = null;
+    try {
+      const storedAuth = localStorage.getItem("authData");
+      parsed = storedAuth ? JSON.parse(storedAuth) : null;
+    } catch {
+      localStorage.removeItem("authData");
+    }
     if (authData?.token) {
-      // 2) If server provided a token, use it but merge with stored details (UserId, etc.)
       const mergedUser = { ...(parsed || {}), ...authData };
-      // Explicitly ensure we don't accidentally wipe userId if it was in parsed but not in authData
       if (!mergedUser.userId && parsed?.userId) mergedUser.userId = parsed.userId;
       if (!mergedUser.UserId && parsed?.UserId) mergedUser.UserId = parsed.UserId;
       if (!mergedUser.Userid && parsed?.Userid) mergedUser.Userid = parsed.Userid;
-      
       setUser(mergedUser);
-    } else if (parsed) {
-      // 3) Fallback to full local storage if no server token (middleware might have missed it or we're on a public page)
-      setUser(parsed);
+    } else {
+      setUser(null);
+      localStorage.removeItem("authData");
+      localStorage.removeItem("AccessToken");
+      localStorage.removeItem("userToken");
     }
     setLoading(false);
   }, [authData]);
