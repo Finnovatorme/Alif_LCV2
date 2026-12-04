@@ -5,7 +5,7 @@ export const targetGetData = async (language?: string) => {
     const response = await axios.get(
       `${process.env.HOST_API_KEY}/api/CnfgTargets/get-CnfgTarget`,
       {
-        params: { language, _t: Date.now() },
+        params: {  },
         headers: {
           "Cache-Control": "no-cache, no-store, must-revalidate",
           Pragma: "no-cache",
