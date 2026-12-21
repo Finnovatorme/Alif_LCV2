@@ -17,14 +17,15 @@ export const vbValue = async (
   category: string | number,
   language?: string,
 ): Promise<Option[]> => {
-  const key = `${category}::${language ?? ""}`;
+  const vbCategory = typeof category === "string" ? category.replace(/^vb_/i, "") : category;
+  const key = `${vbCategory}::${language ?? ""}`;
   const cached = vbCache.get(key);
   if (cached) return cached;
 
   const promise = (async () => {
     try {
       const response = await axios.get(
-        `${process.env.BS_API_KEY}/api/CnfgVbValues/GetCnfgVbValues/${category}`,
+        `${process.env.BS_API_KEY}/api/CnfgVbValues/GetCnfgVbValues/${vbCategory}`,
         { params: { language } }
       );
 
