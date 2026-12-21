@@ -141,6 +141,7 @@ interface DataTableProps<T> {
   headerActions?: React.ReactNode;
   showSortColumnName?: boolean;
   renderActions?: (row: T) => React.ReactNode;
+  showUnmappedFields?: boolean;
 }
 
 export function ReusableDataTable<T extends Record<string, any>>(
@@ -160,6 +161,7 @@ export function ReusableDataTable<T extends Record<string, any>>(
     headerActions,
     showSortColumnName = false,
     renderActions,
+    showUnmappedFields = false,
   } = props;
 
   const [data, setData] = useState<T[]>(initialData ? [...initialData] : []);
@@ -807,6 +809,7 @@ export function ReusableDataTable<T extends Record<string, any>>(
         data={selectedRow}
         title={title ? `${title} Details` : "Record Details"}
         keyMappings={keyMappings}
+        showUnmappedFields={showUnmappedFields}
       />
 
       <DeleteModal

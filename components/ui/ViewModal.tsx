@@ -13,6 +13,7 @@ interface ViewModalProps {
   data: Record<string, any> | null;
   title?: string;
   keyMappings?: Record<string, string>;
+  showUnmappedFields?: boolean;
 }
 
 export const ViewModal: React.FC<ViewModalProps> = ({
@@ -21,6 +22,7 @@ export const ViewModal: React.FC<ViewModalProps> = ({
   data,
   title = "View Details",
   keyMappings = {},
+  showUnmappedFields = false,
 }) => {
   const [mounted, setMounted] = useState(false);
 
@@ -85,9 +87,26 @@ export const ViewModal: React.FC<ViewModalProps> = ({
     return String(value);
   };
 
-  const entries = Object.keys(keyMappings).length > 0
-    ? Object.entries(keyMappings)
-    : Object.keys(data).map((k) => [k, k.replace(/([A-Z])/g, " $1").toUpperCase()]);
+  const humanizeKey = (key: string) =>
+    key
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (character) => character.toUpperCase());
+
+  const mappedEntries = Object.entries(keyMappings);
+  const mappedKeys = new Set(mappedEntries.map(([key]) => key));
+  const unmappedEntries: [string, string][] = showUnmappedFields
+    ? Object.keys(data)
+        .filter((key) => key !== "id" && !mappedKeys.has(key))
+        .map((key) => [key, humanizeKey(key)])
+    : [];
+  const entries: [string, string][] = mappedEntries.length > 0
+    ? [...mappedEntries, ...unmappedEntries]
+    : Object.keys(data)
+        .filter((key) => key !== "id")
+        .map((key) => [key, humanizeKey(key)]);
 
   const rows = [];
   for (let i = 0; i < entries.length; i += 2) {

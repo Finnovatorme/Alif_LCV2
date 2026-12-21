@@ -8,6 +8,7 @@ import {
   SquareTerminal,
   Clock,
   Scale,
+  Boxes,
 } from "lucide-react";
 import { NavMain } from "@/components/layout/nav-main";
 import { NavUser } from "@/components/layout/nav-user";
@@ -87,6 +88,11 @@ const data = {
       title: "Legal",
       url: "/dashboard/Legal",
       icon: Scale,
+    },
+    {
+      title: "Assets",
+      url: "/dashboard/Assets",
+      icon: Boxes,
     },
     // { title: "Scheme Due Day", url: "/dashboard/Lifecycle", icon: Frame },
     // { title: "Due Day", url: "/dashboard/DueDay", icon: BookOpen },
