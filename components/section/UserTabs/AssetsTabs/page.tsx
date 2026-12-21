@@ -205,10 +205,8 @@ export default function AssetTabs() {
       { id: "select", header: "Select" },
       { id: "actions", header: "Actions" },
       { accessorKey: "TADRECID", header: "Record ID" },
-      { accessorKey: "WEIGHT", header: "Weight" },
-      { accessorKey: "ASSETCOLOR", header: "Asset Color" },
-      { accessorKey: "ASSETCONDITION", header: "Asset Condition" },
-      { accessorKey: "FULLFILMENTCITY", header: "Fullfilment City" },
+      { accessorKey: "ASSETNAME", header: "Asset" },
+      { accessorKey: "SUPPLIERFULLNAME", header: "Supplier" },
       { accessorKey: "ASSETPRICE", header: "Asset Price" },
       {
         accessorKey: "RECSTATUS",
@@ -495,6 +493,7 @@ export default function AssetTabs() {
         initialData={records}
         columns={columns}
         loading={loading}
+        showUnmappedFields
         onSelectionChange={setSelectedRows}
         keyMappings={keyMappings}
         onUpdate={async (row) => {
